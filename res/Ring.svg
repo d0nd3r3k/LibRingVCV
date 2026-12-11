@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="380" viewBox="0 0 120 380">
+  <rect width="120" height="380" fill="#182124"/>
+  <path d="M5 22V358M115 22V358" fill="none" stroke="#34454A"/>
+  <path d="M17 109H103M17 287H103" fill="none" stroke="#536B70"/>
+  <circle cx="60" cy="37" r="15" fill="none" stroke="#E1AB65" stroke-width="2"/>
+  <circle cx="60" cy="37" r="10" fill="none" stroke="#E1AB65" stroke-width="1"/>
+  <g fill="none" stroke="#EDF3F1" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+    <g aria-label="RING" transform="translate(41 61)">
+      <path d="M0 9V0H5L7 2V3L5 5H0M4 5L7 9 M12 0H16M14 0V9M12 9H16 M21 9V0L28 9V0 M38 0H34L32 2V7L34 9H39V5H36"/>
+    </g>
+    <path aria-label="X" d="M57 122L63 130M63 122L57 130"/>
+    <path aria-label="Y" d="M56 178L60 182L64 178M60 182V186"/>
+    <path aria-label="Z" d="M57 234H63L57 242H63"/>
+    <g aria-label="TOUCH" transform="translate(40 303)" stroke="#E1AB65">
+      <path d="M0 0H6M3 0V8 M9 2L11 0H13L15 2V6L13 8H11L9 6Z M18 0V6L20 8H22L24 6V0 M33 0H29L27 2V6L29 8H33 M36 0V8M42 0V8M36 4H42"/>
+    </g>
+  </g>
+</svg>
