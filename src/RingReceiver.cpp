@@ -38,6 +38,17 @@ RingFrame RingReceiver::read() const {
     return reading;
 }
 
+void RingReceiver::setRingName(const std::string& name) {
+    std::lock_guard<std::mutex> lock(nameMutex);
+    ringName = name.substr(0, 100);
+    frame.store(0, std::memory_order_relaxed);
+}
+
+std::string RingReceiver::getRingName() const {
+    std::lock_guard<std::mutex> lock(nameMutex);
+    return ringName;
+}
+
 void RingReceiver::run() {
     using Clock = std::chrono::steady_clock;
     const int fd = socket(AF_INET, SOCK_DGRAM, 0);
@@ -56,27 +67,36 @@ void RingReceiver::run() {
 
     auto lastFrame = Clock::now();
     while (!stopping.load(std::memory_order_relaxed)) {
+        const std::string name = getRingName();
+        const std::string request = name.empty() ? std::string(poll) : "RCV2" + name;
         // Drain queued replies before requesting the next sample.
         for (int reply = 0; reply < 8; ++reply) {
-            uint8_t bytes[frameSize + 1];
+            uint8_t bytes[frameSize + 101];
             const auto size = recv(fd, bytes, sizeof(bytes), 0);
             if (size < 0)
                 break;
-            if (size != frameSize || std::memcmp(bytes, poll, magicSize) != 0 || bytes[touchOffset] > 1)
+            const size_t offset = request.size();
+            if (size != static_cast<ssize_t>(offset + 7) ||
+                    std::memcmp(bytes, request.data(), offset) != 0 || bytes[offset + 6] > 1)
                 continue;
 
-            const uint8_t* axes = bytes + magicSize;
+            const uint8_t* axes = bytes + offset;
             const RingFrame reading{{readAxis(axes), readAxis(axes + 2), readAxis(axes + 4)},
-                bytes[touchOffset], 1};
+                bytes[offset + 6], 1};
             uint64_t packed;
             std::memcpy(&packed, &reading, sizeof(packed));
-            frame.store(packed, std::memory_order_relaxed);
+            {
+                std::lock_guard<std::mutex> lock(nameMutex);
+                if (name != ringName)
+                    continue;
+                frame.store(packed, std::memory_order_relaxed);
+            }
             lastFrame = Clock::now();
         }
         if (Clock::now() - lastFrame > std::chrono::milliseconds(250))
             frame.store(0, std::memory_order_relaxed);
 
-        send(fd, poll, magicSize, 0);
+        send(fd, request.data(), request.size(), 0);
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
     close(fd);

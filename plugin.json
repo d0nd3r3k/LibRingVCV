@@ -1,14 +1,18 @@
 {
   "slug": "RingCV",
   "name": "RingCV",
-  "version": "2.0.0",
+  "version": "2.0.2",
   "brand": "RingCV",
   "modules": [
     {
       "slug": "Ring",
       "name": "Ring",
       "description": "LibRing motion and touch to control voltage",
-      "tags": ["Controller", "External"]
+      "tags": [
+        "Controller",
+        "External"
+      ]
     }
-  ]
+  ],
+  "license": "MIT"
 }

@@ -1,4 +1,4 @@
-"""Stream one LibRing's accelerometer and touch to local Rack modules."""
+"""Stream LibRing accelerometer and touch to local Rack modules."""
 
 import argparse
 import asyncio
@@ -24,7 +24,7 @@ def decode_accel(data):
                  for axis in struct.unpack_from(">hhh", data))
 
 
-class RingStream(asyncio.DatagramProtocol):
+class RingStream:
     def __init__(self):
         self.transport = None
         self.clear()
@@ -33,14 +33,6 @@ class RingStream(asyncio.DatagramProtocol):
         self.accel = None
         self.touch = 0
         self.last_sample = 0.0
-
-    def connection_made(self, transport):
-        self.transport = transport
-
-    def datagram_received(self, data, address):
-        if data == POLL and self.accel is not None:
-            if time.monotonic() - self.last_sample <= MAX_SAMPLE_AGE:
-                self.transport.sendto(FRAME.pack(POLL, *self.accel, self.touch), address)
 
     def on_accel(self, _, data):
         accel = decode_accel(data)
@@ -117,20 +109,52 @@ async def follow_ring(stream, name):
         await asyncio.sleep(1.0)
 
 
-async def run(name):
+class Bridge(asyncio.DatagramProtocol):
+    def __init__(self, streams, default):
+        self.streams = streams
+        self.default = default
+
+    def connection_made(self, transport):
+        self.transport = transport
+
+    def datagram_received(self, data, address):
+        if data == POLL:
+            stream = self.default
+            prefix = POLL
+        elif data.startswith(b"RCV2") and 4 < len(data) <= 104:
+            try:
+                name = data[4:].decode("utf-8")
+            except UnicodeDecodeError:
+                return
+            stream = self.streams.get(name)
+            prefix = data
+        else:
+            return
+        if stream and stream.accel is not None and time.monotonic() - stream.last_sample <= MAX_SAMPLE_AGE:
+            frame = FRAME.pack(POLL, *stream.accel, stream.touch)
+            self.transport.sendto(prefix + frame[4:], address)
+
+
+async def run(names):
+    names = names or [None]
+    streams = {name: RingStream() for name in names}
     loop = asyncio.get_running_loop()
-    transport, stream = await loop.create_datagram_endpoint(RingStream, local_addr=ENDPOINT)
+    transport, _ = await loop.create_datagram_endpoint(
+        lambda: Bridge(streams, streams[names[0]]), local_addr=ENDPOINT)
     try:
-        await follow_ring(stream, name)
+        await asyncio.gather(*(follow_ring(stream, name) for name, stream in streams.items()))
     finally:
         transport.close()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ring", help="exact Bluetooth name or platform device address")
+    parser.add_argument("--ring", action="append", help="exact Bluetooth name or platform device address; repeat for multiple rings")
     try:
-        asyncio.run(run(parser.parse_args().ring))
+        args = parser.parse_args()
+        if args.ring and len(set(args.ring)) != len(args.ring):
+            parser.error("Each --ring value must be unique")
+        asyncio.run(run(args.ring))
     except KeyboardInterrupt:
         pass
     except OSError as error:

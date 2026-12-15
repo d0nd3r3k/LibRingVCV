@@ -21,6 +21,18 @@ struct Ring : Module {
         configLight(STREAM_LIGHT, "Receiving ring data");
     }
 
+    json_t* dataToJson() override {
+        json_t* root = json_object();
+        json_object_set_new(root, "ringName", json_string(receiver.getRingName().c_str()));
+        return root;
+    }
+
+    void dataFromJson(json_t* root) override {
+        json_t* name = json_object_get(root, "ringName");
+        if (json_is_string(name))
+            receiver.setRingName(json_string_value(name));
+    }
+
     void process(const ProcessArgs& args) override {
         const RingFrame reading = receiver.read();
         const float smoothing = std::min(args.sampleTime / 0.03f, 1.f);
@@ -51,6 +63,44 @@ struct RingWidget : ModuleWidget {
         addOutput(createOutputCentered<PJ301MPort>(Vec(60, 202), module, Ring::Y));
         addOutput(createOutputCentered<PJ301MPort>(Vec(60, 258), module, Ring::Z));
         addOutput(createOutputCentered<PJ301MPort>(Vec(60, 328), module, Ring::TOUCH));
+    }
+
+    struct SignalReadout : ui::MenuLabel {
+        const Ring* ring;
+
+        explicit SignalReadout(const Ring* ring) : ring(ring) {}
+
+        void step() override {
+            const RingFrame reading = ring->receiver.read();
+            text = reading.active
+                ? string::f("Ring input    X %+.3f g    Y %+.3f g    Z %+.3f g    Touch %s",
+                    reading.axes[0] / 1000.f, reading.axes[1] / 1000.f,
+                    reading.axes[2] / 1000.f, reading.touch ? "ON" : "OFF")
+                : "Ring input    Waiting for bridge data";
+            ui::MenuLabel::step();
+        }
+    };
+
+    struct RingNameField : ui::TextField {
+        Ring* ring;
+        explicit RingNameField(Ring* module) : ring(module) {
+            box.size = Vec(260, 28);
+            placeholder = "Default ring (first --ring)";
+            setText(ring->receiver.getRingName());
+        }
+        void onChange(const ChangeEvent& event) override {
+            ring->receiver.setRingName(text);
+            ui::TextField::onChange(event);
+        }
+    };
+
+    void appendContextMenu(ui::Menu* menu) override {
+        if (auto* ring = getModule<Ring>()) {
+            menu->addChild(new ui::MenuSeparator);
+            menu->addChild(createMenuLabel("Ring name or address"));
+            menu->addChild(new RingNameField(ring));
+            menu->addChild(new SignalReadout(ring));
+        }
     }
 };
 
