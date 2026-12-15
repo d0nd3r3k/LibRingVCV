@@ -1,5 +1,11 @@
 # RingCV
 
+![VCV Rack 2](https://img.shields.io/badge/VCV_Rack-2-3c4555)
+![C++](https://img.shields.io/badge/C%2B%2B-11-00599c)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776ab)
+![Bluetooth Low Energy](https://img.shields.io/badge/Bluetooth-Low_Energy-0082fc)
+![License: MIT](https://img.shields.io/badge/License-MIT-green)
+
 RingCV brings motion and touch from a smart ring running [LibRing firmware](https://github.com/mitmedialab/LibRing) into VCV Rack 2. Wear the ring to control parameters in a modular patch, or use its touch sensor to play an envelope or advance a sequencer.
 
 The RingCV plugin produces control voltages in Rack. A separate Python bridge connects to the ring over Bluetooth Low Energy (BLE) and streams its readings to the plugin over your computer's loopback interface.
