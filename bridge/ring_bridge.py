@@ -2,7 +2,10 @@
 
 import argparse
 import asyncio
+import os
+import shutil
 import struct
+import subprocess
 import time
 
 SERVICE = "00112233-4455-6677-8899-aabbccddeeff"
@@ -12,6 +15,10 @@ ENDPOINT = ("127.0.0.1", 49174)
 POLL = b"RCV1"
 FRAME = struct.Struct("!4s3hB")
 MAX_SAMPLE_AGE = 1.0
+RACK_CANDIDATES = (
+    "/Applications/VCV Rack 2 Free.app/Contents/MacOS/Rack",
+    "/Applications/VCV Rack 2 Pro.app/Contents/MacOS/Rack",
+)
 
 
 def decode_accel(data):
@@ -135,26 +142,75 @@ class Bridge(asyncio.DatagramProtocol):
             self.transport.sendto(prefix + frame[4:], address)
 
 
-async def run(names):
+def find_rack(path):
+    """Return the Rack executable: --rack-bin, $RACK_BIN, Rack on PATH, or the macOS app."""
+    for candidate in (path, os.environ.get("RACK_BIN"), shutil.which("Rack"), *RACK_CANDIDATES):
+        if candidate and os.path.isfile(candidate) and os.access(candidate, os.X_OK):
+            return candidate
+    return None
+
+
+def start_rack(executable, patch):
+    args = [executable] + ([os.path.abspath(patch)] if patch else [])
+    print("Starting VCV Rack...", flush=True)
+    # Rack loads its libraries from its own folder. Its own session keeps a
+    # Ctrl+C in this terminal from killing it without saving. A plain Popen
+    # (not an asyncio subprocess) is never killed when the bridge exits.
+    return subprocess.Popen(
+        args, cwd=os.path.dirname(os.path.realpath(executable)),
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True)
+
+
+async def wait_for_exit(process):
+    while process.poll() is None:
+        await asyncio.sleep(0.5)
+
+
+async def run(names, rack=None, patch=None):
     names = names or [None]
     streams = {name: RingStream() for name in names}
     loop = asyncio.get_running_loop()
     transport, _ = await loop.create_datagram_endpoint(
         lambda: Bridge(streams, streams[names[0]]), local_addr=ENDPOINT)
+    rings = asyncio.gather(*(follow_ring(stream, name) for name, stream in streams.items()))
+    process = None
     try:
-        await asyncio.gather(*(follow_ring(stream, name) for name, stream in streams.items()))
+        if rack is None:
+            await rings
+            return
+        process = start_rack(rack, patch)
+        rack_closed = asyncio.ensure_future(wait_for_exit(process))
+        await asyncio.wait({rings, rack_closed}, return_when=asyncio.FIRST_COMPLETED)
+        if rack_closed.done():
+            print("Rack closed. Stopping the bridge.", flush=True)
+        rings.cancel()
+        await asyncio.gather(rings, return_exceptions=True)
     finally:
         transport.close()
+        if process is not None and process.poll() is None:
+            print("Rack is still open: quit it with Ctrl+Q to save your patch.", flush=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ring", action="append", help="exact Bluetooth name or platform device address; repeat for multiple rings")
+    parser.add_argument("--rack", nargs="?", const="", metavar="PATCH",
+                        help="also start VCV Rack, optionally opening PATCH; the bridge stops when Rack closes")
+    parser.add_argument("--rack-bin", metavar="PATH",
+                        help="Rack executable (default: $RACK_BIN, Rack on PATH, or the macOS app)")
     try:
         args = parser.parse_args()
         if args.ring and len(set(args.ring)) != len(args.ring):
             parser.error("Each --ring value must be unique")
-        asyncio.run(run(args.ring))
+        rack = None
+        if args.rack is not None:
+            rack = find_rack(args.rack_bin)
+            if rack is None:
+                parser.error("VCV Rack not found: pass --rack-bin or set RACK_BIN")
+            if args.rack and not os.path.isfile(args.rack):
+                parser.error(f"Patch not found: {args.rack}")
+        asyncio.run(run(args.ring, rack, args.rack))
     except KeyboardInterrupt:
         pass
     except OSError as error:

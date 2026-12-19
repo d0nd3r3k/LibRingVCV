@@ -43,10 +43,18 @@ python3 -m venv .venv
 Wake the ring and close other apps or browser tabs connected to it. Start the bridge with its exact advertised Bluetooth name.
 
 ```sh
-.venv/bin/python bridge/ring_bridge.py --ring LibRing_26
+.venv/bin/python bridge/ring_bridge.py --ring LibRing_SR08_0D0
 ```
 
-Replace `LibRing_26` with your ring's name. A platform device address can also be used. On macOS, allow Bluetooth access for your terminal if prompted. Keep the bridge running while you patch. Press **Ctrl+C** in its terminal to stop it.
+Replace `LibRing_SR08_0D0` with your ring's name. Ring names follow the pattern `LibRing_TTNN_HHH`: `TT` is the ring type, `NN` its number, and `HHH` a hexadecimal ID unique to each ring, for example `LibRing_SR08_0D0` or `LibRing_SR16_7A2`. A platform device address can also be used. On macOS, allow Bluetooth access for your terminal if prompted. Keep the bridge running while you patch. Press **Ctrl+C** in its terminal to stop it.
+
+To start Rack at the same time, add `--rack`, optionally followed by a patch file:
+
+```sh
+.venv/bin/python bridge/ring_bridge.py --ring LibRing_SR08_0D0 --rack examples/RingCV-simple-test.vcv
+```
+
+The bridge stops when you quit Rack. Pressing **Ctrl+C** stops only the bridge and leaves Rack open, so unsaved changes are not lost. The bridge looks for Rack in `--rack-bin`, then the `RACK_BIN` environment variable, then `Rack` on your `PATH`, then the standard macOS app locations.
 
 Without `--ring`, the bridge selects the first available LibRing device. It remembers the device during that session and attempts to reconnect if it disconnects.
 
@@ -65,15 +73,33 @@ The right-click menu also shows the current X, Y, Z, and touch readings. Ring se
 
 The axes include gravity, so rotating a stationary hand changes their readings. When data stops, the LED turns off and all outputs return to 0 V. Touch output requires a ring that exposes touch notifications.
 
+## Try the example patch
+
+[`examples/RingCV-simple-test.vcv`](examples/RingCV-simple-test.vcv) is a small synth voice played by the ring. It needs only Rack's built-in modules.
+
+1. Start the bridge and Rack with the patch, as shown above, or open the patch with **File → Open**.
+2. Right-click the Ring module and enter your ring's name. The patch is set to `LibRing_SR08_0D0`.
+3. Click the AUDIO module's display and choose your audio driver and output device. On Linux, **PulseAudio** works with both PulseAudio and PipeWire.
+4. Touch the ring to play a note. Tilt your hand to change the sound.
+
+| Ring output | Goes to | Effect |
+| --- | --- | --- |
+| Touch | ADSR gate, then VCA | Plays a note while touched |
+| X | VCF cutoff | Tilt left or right for a brighter or darker tone |
+| Y | VCF resonance | Tilt forward or back for more or less resonance |
+| X, Y | Scope | Shows the tilt |
+
+The signal path is VCO (saw) → VCF → VCA → AUDIO. Save the patch after choosing your audio device so Rack remembers it.
+
 ## Use multiple rings
 
 Pass `--ring` once for each device and use a separate Ring module for each one.
 
 ```sh
-.venv/bin/python bridge/ring_bridge.py --ring LibRing_26 --ring LibRing_SR08_157
+.venv/bin/python bridge/ring_bridge.py --ring LibRing_SR08_0D0 --ring LibRing_SR16_7A2
 ```
 
-Right-click the first module and enter `LibRing_26`. Enter `LibRing_SR08_157` in the second. Each name must match the corresponding argument exactly. A module with an empty name receives the first ring listed on the command line.
+Right-click the first module and enter `LibRing_SR08_0D0`. Enter `LibRing_SR16_7A2` in the second. Each name must match the corresponding argument exactly. A module with an empty name receives the first ring listed on the command line.
 
 ## Troubleshooting
 
